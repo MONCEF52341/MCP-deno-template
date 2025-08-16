@@ -1,0 +1,9 @@
+.git
+.gitignore
+.vscode/
+tests/
+coverage/
+*.tsbuildinfo
+*.log
+Dockerfile
+.dockerignore

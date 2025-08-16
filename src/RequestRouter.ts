@@ -10,6 +10,7 @@ import { ToolList } from "@tools/toolsList.ts";
 import { Ping } from "@utilities/ping.ts";
 import { jsonRpcResponse } from "@utilities/responseHandler.ts";
 import { Context } from "jsr:@hono/hono";
+import { trace } from "npm:@opentelemetry/api";
 
 const handlers: Record<
   string,
@@ -51,14 +52,41 @@ const handlers: Record<
 };
 
 export const RequestRouter = async (c: Context) => {
-  const request: JsonRpcRequest = await c.req.json();
-  const { method, params } = request;
+  // Start a span for the incoming request
+  const tracer = trace.getTracer("mcp-server-router");
+  return tracer.startActiveSpan("RequestRouter", async (span) => {
+    try {
+      const request: JsonRpcRequest = await c.req.json();
+      const { method, params } = request;
 
-  const handler = handlers[method];
+      span.setAttribute("rpc.method", method); // Add attribute for the method
 
-  if (handler) {
-    return handler(c, request, params);
-  }
+      const handler = handlers[method];
 
-  return c.json([]);
+      if (handler) {
+        // Start a sub-span for the specific handler
+        return tracer.startActiveSpan(`handler-${method}`, async (handlerSpan) => {
+          try {
+            const response = handler(c, request, params);
+            handlerSpan.setStatus({ code: 1 /* SpanStatusCode.OK */ }); // Set status to OK
+            return response;
+          } catch (error) {
+            handlerSpan.setStatus({ code: 2 /* SpanStatusCode.ERROR */, message: error.message }); // Set status to ERROR
+            throw error;
+          } finally {
+            handlerSpan.end();
+          }
+        });
+      }
+
+      const response = c.json([]);
+      span.setStatus({ code: 1 /* SpanStatusCode.OK */ }); // Set status to OK
+      return response;
+    } catch (error) {
+      span.setStatus({ code: 2 /* SpanStatusCode.ERROR */, message: error.message }); // Set status to ERROR
+      throw error;
+    } finally {
+      span.end();
+    }
+  });
 };
