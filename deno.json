@@ -1,0 +1,6 @@
+{
+  "tasks": {
+    "dev": "OTEL_DENO=true deno run --allow-net --allow-read --allow-env main.ts",
+    "test": "deno test --allow-net --allow-read --allow-env"
+  }
+}
